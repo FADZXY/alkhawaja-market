@@ -49,6 +49,14 @@ src/
     └── utils.ts                  # Shared helpers
 ```
 
+## [PRODUCT IMAGES — LOCAL vs REMOTE]
+| Source | Products |
+|--------|----------|
+| `/img/*` (local, 400×400) | id:5 (كرمل سائل جلي), id:6 (سوبر باين), id:7 (أرز حسين الناصر), id:10 (حليب نيو بارك), id:12 (جبنة نيو بارك), id:18 (كرمل منظف), id:19 (سيتي كافيه 3in1), id:20 (سيتي كافيه كابتشينو), id:21 (جبنة المراعي) |
+| Unsplash (remote) | id:1–4 (خضار), id:8–9 (مواد غذائية), id:11 (ألبان), id:13–16 (مخبوزات/مشروبات) |
+- Total unique products: **20** (removed duplicate id:17)
+- Unused images (lower quality / duplicate): `almarai_cheese2.jpg`, `husainalnaser_rise2.jpg`, `newpark_cheese2.jpg`
+
 ## [QUANTITY UNITS]
 | Category        | Unit    | Step | Display |
 |-----------------|---------|------|---------|
@@ -59,6 +67,11 @@ src/
 | مخبوزات         | piece   | 1    | 1 حبة   |
 | مشروبات         | piece   | 1    | 1 حبة   |
 
+## [OFFERS ADDED TO CART]
+- [DONE] Offers (realOffers) now have "أضف للسلة" button + WhatsApp quick-contact button.
+- [DONE] `offerToCartItem()` helper converts RealOffer → CartItem (negative IDs to avoid collision with products).
+- Offers without explicit prices are priced at 0 in cart; the WhatsApp channel handles pricing discussion.
+
 ## [ORPHANS & PENDING]
 - [DONE] `package.json` removed `@clerk/clerk-react` dependency.
 - [DONE] `src/lib/logger.ts` async logger.
@@ -68,6 +81,17 @@ src/
 - [DONE] `src/pages/Home.tsx` BranchSelector overlay, offers per branch, reordered sections.
 - [DONE] `src/data/products.json` unit field per product.
 - [DONE] `src/App.tsx` CartProvider wrapper.
+
+## [HORIZONTAL CATEGORY ROWS]
+- [DONE] `shuffleArray()` added to `src/lib/utils.ts` — Fisher-Yates shuffle.
+- [DONE] `CompactProductCard` — compact 140px-wide card for horizontal rows (image, name, price, add-to-cart).
+- [DONE] Horizontal scrollable category rows added above the products grid in `ProductsSection`.
+- [DONE] Products within each category row are shuffled on every page mount (via `useEffect` + `logger.info`).
+- [DONE] Rows are hidden when a search query is active; filter buttons and grid remain unchanged.
+- [DONE] Clicking "عرض الكل" sets the category filter AND smoothly scrolls to the grid (`gridAnchorRef` + `scrollIntoView`).
+- [DONE] Visual separator ("جميع المنتجات") between horizontal rows and grid for clear section distinction.
+- [DONE] Gradient fade overlays on left/right edges of scroll containers as scroll affordance.
+- [DONE] Dashed "عرض الكل" end card shows product count and is more tappable on mobile.
 
 ## [FUTURE CONSIDERATIONS]
 - Products could be filtered/per-branch in a future update.

@@ -14,10 +14,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog";
-import { useCart, BRANCHES, BRANCH_DISPLAY, formatPrice } from "@/context/CartContext";
+import { useCart, BRANCHES, BRANCH_DISPLAY, formatPrice, type CartItem } from "@/context/CartContext";
 import CartDrawer from "@/components/CartDrawer";
 import AuthButton from "@/components/AuthButton";
 import productsData from "@/data/products.json";
+import { shuffleArray } from "@/lib/utils";
+import { logger } from "@/lib/logger";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -381,7 +383,7 @@ function Hero() {
 
   // Count-up values
   const branches  = useCountUp(2,   1.2, statsVisible);
-  const products  = useCountUp(16,  1.5, statsVisible);
+  const products  = useCountUp(20,  1.5, statsVisible);
   const quality   = useCountUp(100, 1.8, statsVisible);
 
   useEffect(() => {
@@ -696,15 +698,88 @@ function ProductCard({ product, onSelect }: { product: typeof productsData[0]; o
   );
 }
 
+/* ─── Compact product card for horizontal rows ─── */
+function CompactProductCard({ product, onSelect }: { product: typeof productsData[0]; onSelect: (p: typeof productsData[0]) => void }) {
+  const { addToCart, setIsCartOpen, currencyMode, toggleCurrencyMode } = useCart();
+  const [imgError, setImgError] = useState(false);
+  const style = categoryStyles[product.category] ?? fallbackStyle;
+
+  return (
+    <div
+      className="min-w-[140px] w-[140px] snap-start rounded-xl overflow-hidden border border-border/40 bg-card hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer shrink-0"
+      onClick={() => onSelect(product)}
+    >
+      <div className={`relative aspect-square overflow-hidden ${imgError ? `bg-gradient-to-br ${style.bg} flex items-center justify-center` : "bg-muted"}`}>
+        {!imgError ? (
+          <img src={product.imageUrl} alt={product.name}
+            className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+            onError={() => setImgError(true)} />
+        ) : (
+          <span className="text-[3rem] leading-none select-none" style={{ filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.15))" }}>{product.emoji}</span>
+        )}
+        {product.isOffer && (
+          <Badge className="absolute top-1.5 right-1.5 bg-destructive text-white font-bold shadow-lg text-[10px] z-10 px-1.5 py-0.5">عرض</Badge>
+        )}
+      </div>
+      <div className="p-2.5">
+        <h4 className="font-bold text-xs mb-1 line-clamp-1">{product.name}</h4>
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1 min-w-0">
+            {product.isOffer && product.originalPrice ? (
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] text-muted-foreground line-through">{formatPrice(product.originalPrice, currencyMode)}</span>
+                <span className="text-xs font-black text-destructive">{formatPrice(product.price, currencyMode)}</span>
+              </div>
+            ) : (
+              <span className="text-xs font-bold text-primary truncate">{formatPrice(product.price, currencyMode)}</span>
+            )}
+            <button onClick={(e) => { e.stopPropagation(); toggleCurrencyMode(); }}
+              className="text-[8px] font-bold tracking-wider text-muted-foreground/40 hover:text-primary transition-all border border-border/20 rounded-full px-1 py-[0.5px] shrink-0"
+              title="تبديل العملة">{currencyMode === "old" ? "ل.س.ج" : "ل.س"}</button>
+          </div>
+          <button
+            className="h-7 w-7 rounded-full bg-muted flex items-center justify-center hover:bg-primary hover:text-white transition-all duration-200 shrink-0"
+            onClick={(e) => { e.stopPropagation(); addToCart(product); setIsCartOpen(true); }}
+            title="أضف إلى السلة">
+            <ShoppingCart className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ─── Products Section ─── */
 function ProductsSection() {
   const [activeCategory, setActiveCategory] = useState("الكل");
   const [searchQuery, setSearchQuery]       = useState("");
   const [selectedProduct, setSelectedProduct] = useState<typeof productsData[0] | null>(null);
+  const [shuffledCategoryMap, setShuffledCategoryMap] = useState<Record<string, typeof productsData>>({});
   const sectionRef = useRef<HTMLElement>(null);
+  const gridAnchorRef = useRef<HTMLDivElement>(null);
   useSectionReveal(sectionRef);
 
+  const scrollToGrid = useCallback(() => {
+    gridAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const handleViewAll = useCallback((category: string) => {
+    setActiveCategory(category);
+    setTimeout(() => scrollToGrid(), 120);
+  }, [scrollToGrid]);
+
   const categories = ["الكل", ...Array.from(new Set(productsData.map(p => p.category)))];
+
+  useEffect(() => {
+    const cats = Array.from(new Set(productsData.map(p => p.category)));
+    const map: Record<string, typeof productsData> = {};
+    cats.forEach(cat => {
+      map[cat] = shuffleArray(productsData.filter(p => p.category === cat));
+    });
+    setShuffledCategoryMap(map);
+    logger.info("Products shuffled for horizontal rows");
+  }, []);
+
   const filteredProducts = productsData.filter(p => {
     const matchesCat    = activeCategory === "الكل" || p.category === activeCategory;
     const q             = searchQuery.trim().toLowerCase();
@@ -753,6 +828,58 @@ function ProductsSection() {
             </Button>
           ))}
         </div>
+
+        {/* ─── Horizontal category rows ─── */}
+        {Object.keys(shuffledCategoryMap).length > 0 && !searchQuery && (
+          <div className="mb-14 space-y-8">
+            {Object.entries(shuffledCategoryMap).map(([category, products]) => (
+              <div key={category}>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-extrabold text-foreground flex items-center gap-2">
+                    <span className="h-1 w-4 rounded-full bg-primary inline-block" />
+                    {category}
+                  </h3>
+                  <Button variant="ghost" size="sm" className="text-xs rounded-full h-7 px-3 hover:text-primary"
+                    onClick={() => handleViewAll(category)}>
+                    عرض الكل
+                  </Button>
+                </div>
+                <div className="relative">
+                  <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scrollbar-hide" style={{ scrollbarWidth: "none" }}>
+                    {products.map(product => (
+                      <CompactProductCard key={product.id} product={product} onSelect={setSelectedProduct} />
+                    ))}
+                    <button
+                      onClick={() => handleViewAll(category)}
+                      className="min-w-[130px] w-[130px] shrink-0 flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border/60 hover:border-primary/40 hover:bg-primary/5 transition-all duration-200 cursor-pointer group"
+                    >
+                      <span className="text-lg font-extrabold text-muted-foreground/60 group-hover:text-primary transition-colors">+{products.length}</span>
+                      <span className="text-[11px] font-bold text-muted-foreground/50 group-hover:text-primary/70 transition-colors">عرض الكل ←</span>
+                    </button>
+                  </div>
+                  <div className="absolute left-0 top-0 bottom-2 w-6 bg-gradient-to-r from-background to-transparent pointer-events-none" />
+                  <div className="absolute right-0 top-0 bottom-2 w-6 bg-gradient-to-l from-background to-transparent pointer-events-none" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ─── Anchor for "عرض الكل" scroll ─── */}
+        <div ref={gridAnchorRef} />
+
+        {!searchQuery && activeCategory === "الكل" && Object.keys(shuffledCategoryMap).length > 0 && (
+          <div className="relative mb-10">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-border/40" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-4 text-[11px] font-bold tracking-widest text-muted-foreground/40 uppercase">
+                جميع المنتجات
+              </span>
+            </div>
+          </div>
+        )}
 
         <AnimatePresence>
           {(searchQuery || activeCategory !== "الكل") && (
@@ -898,10 +1025,24 @@ const realOffers: RealOffer[] = [
   { id:"icedfruit", title:"شوكولاتة Iced Fruit",                    subtitle:"متعة الشوكولاتة المنعشة",              description:"قطع فواكه محشوة بكريمات منكهة — Small 250غ | Medium 300غ | Large 600غ",                 oldPrice:null,   newPrice:null,  validUntil:null,                              image:"/offers/icedfruit.png", branches:["الإنشاءات"] },
 ];
 
+/* ─── Offer → Cart item helper ─── */
+function offerToCartItem(offer: RealOffer): CartItem {
+  const idx = realOffers.findIndex(o => o.id === offer.id);
+  return {
+    id: -(1000 + idx),
+    name: offer.title,
+    nameEn: offer.title,
+    price: offer.newPrice ?? offer.oldPrice ?? 0,
+    imageUrl: offer.image,
+    quantity: 1,
+    unit: "piece",
+  };
+}
+
 function OffersSection() {
   const sectionRef = useRef<HTMLElement>(null);
   useSectionReveal(sectionRef);
-  const { selectedBranch, currencyMode, toggleCurrencyMode } = useCart();
+  const { selectedBranch, currencyMode, toggleCurrencyMode, addToCart, setIsCartOpen } = useCart();
   const filteredOffers = selectedBranch
     ? realOffers.filter(o => o.branches.includes(selectedBranch))
     : [];
@@ -978,11 +1119,17 @@ function OffersSection() {
                       </div>
                     </div>
                   )}
-                  <Button variant="outline" className="w-full rounded-full gap-2 border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366] hover:text-white transition-all" asChild>
-                    <a href="https://wa.me/963985160094" target="_blank" rel="noreferrer">
-                      <SiWhatsapp className="h-4 w-4" />اطلب الآن
-                    </a>
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button className="flex-1 rounded-full gap-2"
+                      onClick={() => { addToCart(offerToCartItem(offer)); setIsCartOpen(true); }}>
+                      <ShoppingCart className="h-4 w-4" />أضف للسلة
+                    </Button>
+                    <Button variant="outline" className="rounded-full gap-2 border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366] hover:text-white transition-all shrink-0" asChild>
+                      <a href="https://wa.me/963985160094" target="_blank" rel="noreferrer">
+                        <SiWhatsapp className="h-4 w-4" />
+                      </a>
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             </div>
